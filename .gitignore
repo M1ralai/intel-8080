@@ -1,0 +1,6 @@
+bin/
+lib/
+rom/
+.cache/
+compile_commands.json
+.DS_Store
