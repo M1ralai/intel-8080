@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Intel 8080A Clock-Edge Hardware Simulator</title>
+  <style>
+    :root {
+      --bg: #080b11;
+      --panel: #0f1520;
+      --panel-2: #141c2b;
+      --border: #233047;
+      --text: #e2e8f0;
+      --muted: #8b9bb4;
+      --cyan: #22d3ee;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --purple: #a78bfa;
+      --blue: #38bdf8;
+      --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', Menlo, Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 10px 18px;
+      background: linear-gradient(180deg, #111827 0%, #0b101b 100%);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .chip-badge {
+      background: #1e293b;
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.2);
+    }
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .brand .sub {
+      color: var(--muted);
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+
+    /* Controls Deck */
+    .deck {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button, select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    button:hover:not(:disabled), select:hover {
+      border-color: var(--cyan);
+      background: #1a253a;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: rgba(34, 211, 238, 0.14);
+      border-color: var(--cyan);
+      color: var(--cyan);
+      font-weight: 600;
+    }
+    button.play-active {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: var(--green);
+      color: var(--green);
+      font-weight: 700;
+    }
+    button.warn {
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+    .speed-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .speed-group input[type="range"] {
+      width: 110px;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    /* Status Telemetry Bar */
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 8px;
+      padding: 8px 18px;
+      background: #0b0f18;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+    }
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stat-card .lbl {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .stat-card .val {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    .stat-card.error-active {
+      border-color: var(--red);
+      background: rgba(248, 113, 113, 0.12);
+    }
+    .stat-card.error-active .val {
+      color: var(--red);
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 410px;
+      gap: 12px;
+      padding: 12px 18px;
+      align-items: start;
+    }
+    @media (max-width: 1280px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .legend {
+      display: flex;
+      gap: 12px;
+      font-size: 10px;
+      text-transform: none;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* SVG Datapath Diagram Styling */
+    .svg-wrap {
+      width: 100%;
+      background: radial-gradient(circle at 50% 40%, #111a2e 0%, #090d16 100%);
+      padding: 8px;
+    }
+    svg#datapath {
+      width: 100%;
+      height: auto;
+      display: block;
+      font-family: var(--font-mono);
+      user-select: none;
+    }
+    .hw-box {
+      fill: #111827;
+      stroke: #2e3f5c;
+      stroke-width: 1.6;
+      transition: stroke 0.12s, fill 0.12s, filter 0.12s;
+    }
+    .hw-box.active-read {
+      stroke: var(--cyan);
+      stroke-width: 2.2;
+      fill: #13253a;
+      filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.35));
+    }
+    .hw-box.active-write {
+      stroke: var(--green);
+      stroke-width: 2.2;
+      fill: #102a27;
+      filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.35));
+    }
+    .hw-box.active-x {
+      stroke: var(--amber);
+    }
+    .hw-box.active-conflict {
+      stroke: var(--red);
+      stroke-width: 2.5;
+      fill: #2c1219;
+      filter: drop-shadow(0 0 8px rgba(248, 113, 113, 0.55));
+    }
+    .bus-line {
+      fill: none;
+      stroke: #334155;
+      stroke-width: 3;
+      transition: stroke 0.1s, stroke-dasharray 0.1s;
+    }
+    .bus-line.driven {
+      stroke: var(--cyan);
+      filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.45));
+    }
+    .bus-line.driven-write {
+      stroke: var(--green);
+      filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.45));
+    }
+    .bus-line.floating {
+      stroke: #475569;
+      stroke-dasharray: 6 4;
+    }
+    .bus-line.unknown {
+      stroke: var(--amber);
+    }
+    .bus-line.conflict {
+      stroke: var(--red);
+      stroke-width: 4;
+      filter: drop-shadow(0 0 7px rgba(248, 113, 113, 0.75));
+    }
+    .svg-title { fill: #94a3b8; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; }
+    .svg-val { fill: #f8fafc; font-size: 14px; font-weight: 700; }
+    .svg-val.has-x { fill: var(--amber); }
+    .svg-val.is-z { fill: #64748b; }
+    .svg-val.is-conflict { fill: var(--red); }
+    .svg-bits { fill: #64748b; font-size: 9.5px; letter-spacing: 0.8px; }
+
+    /* Pin & Hardware Injection Lab */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pin-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      padding: 10px;
+    }
+    .pin-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: #0b101b;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .pin-toggle.on {
+      border-color: var(--green);
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--green);
+    }
+    .pin-toggle.on-warn {
+      border-color: var(--amber);
+      background: rgba(251, 191, 36, 0.14);
+      color: var(--amber);
+    }
+    .pin-toggle.on-danger {
+      border-color: var(--red);
+      background: rgba(248, 113, 113, 0.15);
+      color: var(--red);
+    }
+    .pill {
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      background: #1e293b;
+      color: var(--muted);
+    }
+    .pin-toggle.on .pill { background: var(--green); color: #052e16; }
+    .pin-toggle.on-warn .pill { background: var(--amber); color: #451a03; }
+    .pin-toggle.on-danger .pill { background: var(--red); color: #450a0a; }
+
+    /* Waveform Analyzer */
+    .waveform-box {
+      margin-top: 12px;
+    }
+    canvas#waveform {
+      width: 100%;
+      height: 230px;
+      display: block;
+      background: #070a10;
+    }
+
+    /* Tabs & Inspector Views */
+    .inspector-body {
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+    .mem-toolbar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      align-items: center;
+    }
+    .mem-toolbar input {
+      background: #080b11;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      width: 85px;
+    }
+    .hex-grid {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px;
+      max-height: 205px;
+      overflow-y: auto;
+      line-height: 1.55;
+      white-space: pre;
+      font-size: 11px;
+    }
+    .byte-x { color: var(--amber); }
+    .byte-pc { background: rgba(34, 211, 238, 0.25); color: #fff; font-weight: 700; border-radius: 2px; padding: 0 2px; }
+    .console-out {
+      background: #05080c;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px;
+      height: 145px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--green);
+      white-space: pre-wrap;
+    }
+    .event-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 110px;
+      overflow-y: auto;
+    }
+    .event-item {
+      background: #0b101b;
+      border-left: 3px solid var(--cyan);
+      padding: 4px 8px;
+      font-size: 11px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .status-bits-bar {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 4px;
+      padding: 8px 10px;
+      border-top: 1px solid var(--border);
+      background: #0b0f18;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-align: center;
+    }
+    .sbit {
+      padding: 3px 2px;
+      border-radius: 3px;
+      background: #141c2b;
+      border: 1px solid #233047;
+      color: var(--muted);
+    }
+    .sbit.on {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--cyan);
+      color: var(--cyan);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="chip-badge">i8080A · C99/WASM</span>
+      <div>
+        <h1>Intel 8080A Clock-Edge Hardware Simulator</h1>
+        <div class="sub">4-Edge Two-Phase Clock (Φ1/Φ2) · 4-State Logic (0/1/X/Z) · Atomic Rollback</div>
+      </div>
+    </div>
+
+    <div class="deck">
+      <select id="preset-select" title="Choose Demo Program or Real Diagnostic ROM">
+        <optgroup label="Interactive Micro-Experiments (Instant)">
+          <option value="demo_bcd">1. BCD Arithmetic + Delayed ALU + RAM Write</option>
+          <option value="demo_stack_dad">2. Stack, XTHL, XCHG &amp; DAD Internal Microcycles</option>
+          <option value="demo_io_conflict">3. External I/O Port &amp; Bus Contention (X-Bit)</option>
+          <option value="demo_x_branch">4. Indeterminate (X) Flag Conditional Branch Fault</option>
+          <option value="demo_rom_fault">5. Atomic Rollback on Read-Only ROM Write (T3 Φ1↑)</option>
+          <option value="demo_interrupt">6. EI Holdoff + HALT + External INTA Interrupt</option>
+        </optgroup>
+        <optgroup label="Real CP/M Diagnostic ROMs (roms/*.COM)">
+          <option value="rom_8080pre">ROM: 8080PRE.COM (Preliminary CPU Test)</option>
+          <option value="rom_tst8080">ROM: TST8080.COM (Microcosm 8080 Diagnostic)</option>
+          <option value="rom_cputest">ROM: CPUTEST.COM (SuperSoft Diagnostics II)</option>
+          <option value="rom_8080exm">ROM: 8080EXM.COM (KR580VM80A CRC Exerciser)</option>
+        </optgroup>
+      </select>
+      <button id="btn-reload" title="Reload selected program/ROM">↺ Reload</button>
+
+      <button id="btn-back" title="Rewind 1 Clock Edge (Hardware Undo Buffer)">⏪ -1 Edge</button>
+      <button id="btn-edge" class="primary" title="Advance exactly 1 Clock Edge (Φ1↑ / Φ1↓ / Φ2↑ / Φ2↓)">⚡ +1 Edge</button>
+      <button id="btn-tstate" title="Advance 1 T-State (4 Clock Edges = 500 ns)">⏱ +1 T-State</button>
+      <button id="btn-mcycle" title="Advance to start of next Machine Cycle (M1..M5)">🔄 +1 M-Cycle</button>
+      <button id="btn-inst" title="Advance 1 Full Instruction">⏭ +1 Instr</button>
+
+      <button id="btn-play">▶ Play</button>
+      <div class="speed-group">
+        <span>Speed:</span>
+        <input type="range" id="speed-slider" min="0" max="6" step="1" value="2" />
+        <span id="speed-label">16 edge/s</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Telemetry Ribbon -->
+  <section class="telemetry">
+    <div class="stat-card">
+      <span class="lbl">Next Clock Edge</span>
+      <span class="val" id="tel-edge">Φ1 RISE ↑</span>
+    </div>
+    <div class="stat-card">
+      <span class="lbl">Phase Levels</span>
+      <span class="val" id="tel-phases">Φ1=0 · Φ2=0</span>
+    </div>
+    <div class="stat-card">
+      <span class="lbl">Machine Cycle / T-State</span>
+      <span class="val" id="tel-mcycle">M1 (FETCH) · T1</span>
+    </div>
+    <div class="stat-card">
+      <span class="lbl">Decoded Instruction</span>
+      <span class="val" id="tel-opcode">-- (fetching)</span>
+    </div>
+    <div class="stat-card">
+      <span class="lbl">Simulated Time</span>
+      <span class="val" id="tel-time">0 ns (0.00 µs)</span>
+    </div>
+    <div class="stat-card">
+      <span class="lbl">Counters (Edge / T / Instr)</span>
+      <span class="val" id="tel-counts">0 / 0 / 0</span>
+    </div>
+    <div class="stat-card" id="tel-error-card">
+      <span class="lbl">Last Transaction Status</span>
+      <span class="val" id="tel-error">OK (ATOMIC)</span>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Column: Interactive SVG Internal Architecture + Waveform Logic Analyzer -->
+    <div>
+      <div class="panel">
+        <div class="panel-header">
+          <span>Intel 8080A Internal Micro-Architecture &amp; Bus Datapath (Live Edge View)</span>
+          <div class="legend">
+            <span><i class="dot" style="background:#22d3ee"></i>Driven / Read</span>
+            <span><i class="dot" style="background:#34d399"></i>Write / Commit</span>
+            <span><i class="dot" style="background:#fbbf24"></i>Unknown Bit (X)</span>
+            <span><i class="dot" style="background:#64748b"></i>High-Z (Float)</span>
+            <span><i class="dot" style="background:#f87171"></i>Bus Conflict</span>
+          </div>
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="datapath" viewBox="0 0 920 500" xmlns="http://www.w3.org/2000/svg">
+            <!-- Internal 8-bit Data Bus Spine -->
+            <rect x="30" y="218" width="860" height="24" rx="4" fill="#0d1726" stroke="#1e293b" />
+            <path id="svg-line-ibus" class="bus-line driven" d="M 40 230 L 880 230" />
+            <rect x="315" y="216" width="290" height="28" rx="4" fill="#0b1320" stroke="#22d3ee" stroke-width="1.2" />
+            <text x="460" y="234" text-anchor="middle" class="svg-title" fill="#e2e8f0">
+              INTERNAL 8-BIT DATA BUS: <tspan id="svg-ibus-val" fill="#22d3ee" font-weight="700">00</tspan>
+              <tspan id="svg-ibus-bits" class="svg-bits">[00000000]</tspan>
+            </text>
+
+            <!-- Vertical drops to Internal Bus -->
+            <path id="svg-drop-ir" class="bus-line" d="M 115 160 L 115 218" />
+            <path id="svg-drop-acc" class="bus-line" d="M 310 110 L 310 218" />
+            <path id="svg-drop-tmp" class="bus-line" d="M 455 110 L 455 218" />
+            <path id="svg-drop-alu" class="bus-line" d="M 382 195 L 382 218" />
+            <path id="svg-drop-flags" class="bus-line" d="M 595 160 L 595 218" />
+            <path id="svg-drop-regs" class="bus-line" d="M 780 195 L 780 218" />
+            <path id="svg-drop-dbuf" class="bus-line" d="M 225 242 L 225 325" />
+            <path id="svg-drop-abuf" class="bus-line" d="M 760 195 L 760 325" />
+
+            <!-- 1. Instruction Register & Decoder (Top-Left) -->
+            <g id="box-ir">
+              <rect id="rect-ir" class="hw-box" x="30" y="25" width="175" height="135" rx="6" />
+              <text x="42" y="44" class="svg-title">INSTRUCTION REG (IR)</text>
+              <text x="42" y="68" class="svg-val" id="svg-ir-val">0x00</text>
+              <text x="102" y="67" class="svg-bits" id="svg-ir-bits">00000000</text>
+              <line x1="38" y1="80" x2="195" y2="80" stroke="#1e293b" />
+              <text x="42" y="97" class="svg-title">DECODER &amp; SEQUENCER</text>
+              <text x="42" y="117" fill="#38bdf8" font-size="13" font-weight="700" id="svg-dec-mnem">NOP</text>
+              <text x="42" y="135" class="svg-bits" id="svg-dec-meta">M1 · T1 · 4T Fetch</text>
+              <text x="42" y="150" class="svg-bits" id="svg-dec-status">STATUS: 0xA2 (FETCH)</text>
+            </g>
+
+            <!-- 2. Accumulator (A) & ACT -->
+            <g id="box-acc">
+              <rect id="rect-acc" class="hw-box" x="230" y="25" width="150" height="85" rx="6" />
+              <text x="242" y="44" class="svg-title">ACCUMULATOR (A)</text>
+              <text x="242" y="70" class="svg-val" id="svg-a-val">0xXX</text>
+              <text x="242" y="88" class="svg-bits" id="svg-a-bits">XXXXXXXX</text>
+              <text x="242" y="102" class="svg-bits" id="svg-act-val">ACT (Left): 0xXX</text>
+            </g>
+
+            <!-- 3. Temporary Register (TMP) -->
+            <g id="box-tmp">
+              <rect id="rect-tmp" class="hw-box" x="395" y="25" width="130" height="85" rx="6" />
+              <text x="407" y="44" class="svg-title">TEMP REG (TMP)</text>
+              <text x="407" y="70" class="svg-val" id="svg-tmp-val">0xXX</text>
+              <text x="407" y="88" class="svg-bits" id="svg-tmp-bits">XXXXXXXX</text>
+              <text x="407" y="102" class="svg-bits" id="svg-alur-val">ALU Right: 0xXX</text>
+            </g>
+
+            <!-- 4. ALU (Arithmetic Logic Unit) -->
+            <g id="box-alu">
+              <rect id="rect-alu" class="hw-box" x="255" y="122" width="250" height="73" rx="6" />
+              <text x="268" y="140" class="svg-title">8-BIT ARITHMETIC LOGIC UNIT (ALU)</text>
+              <text x="268" y="164" class="svg-val" id="svg-alu-op">IDLE</text>
+              <text x="380" y="164" class="svg-val" id="svg-alu-res">RES: 0x00</text>
+              <text x="268" y="183" class="svg-bits" id="svg-alu-bits">OUT: 00000000 (Commits on next M1·T2)</text>
+            </g>
+
+            <!-- 5. Flag Flip-Flops (PSW Flags) -->
+            <g id="box-flags">
+              <rect id="rect-flags" class="hw-box" x="540" y="25" width="120" height="135" rx="6" />
+              <text x="552" y="44" class="svg-title">FLAGS (PSW)</text>
+              <text x="552" y="66" class="svg-val" id="svg-flg-val">0x02</text>
+              <text x="552" y="86" class="svg-bits" id="svg-flg-bits">S Z 0 A 0 P 1 C</text>
+              <text x="552" y="104" font-size="12" font-weight="700" fill="#22d3ee" id="svg-flg-str">X X 0 X 0 X 1 X</text>
+              <text x="552" y="128" class="svg-bits" id="svg-inte-str">INTE: 0 (DI)</text>
+              <text x="552" y="145" class="svg-bits" id="svg-hlt-str">HALT: 0 · WAIT: 0</text>
+            </g>
+
+            <!-- 6. Register Array & Address Mux (Top-Right: WZ, BC, DE, HL, SP, PC) -->
+            <g id="box-regs">
+              <rect id="rect-regs" class="hw-box" x="675" y="25" width="215" height="170" rx="6" />
+              <text x="687" y="43" class="svg-title">REGISTER ARRAY &amp; 16-BIT MUX</text>
+              <line x1="683" y1="50" x2="880" y2="50" stroke="#1e293b" />
+
+              <text x="687" y="68" class="svg-title">W / Z:</text>
+              <text x="740" y="68" class="svg-val" font-size="12" id="svg-reg-wz">XXXX</text>
+
+              <text x="687" y="88" class="svg-title">B / C:</text>
+              <text x="740" y="88" class="svg-val" font-size="12" id="svg-reg-bc">XX : XX</text>
+
+              <text x="687" y="108" class="svg-title">D / E:</text>
+              <text x="740" y="108" class="svg-val" font-size="12" id="svg-reg-de">XX : XX</text>
+
+              <text x="687" y="128" class="svg-title">H / L:</text>
+              <text x="740" y="128" class="svg-val" font-size="12" id="svg-reg-hl">XX : XX</text>
+
+              <line x1="683" y1="137" x2="880" y2="137" stroke="#1e293b" />
+
+              <text x="687" y="156" class="svg-title">SP:</text>
+              <text x="740" y="156" class="svg-val" font-size="12" id="svg-reg-sp">XXXX</text>
+
+              <text x="687" y="178" class="svg-title">PC:</text>
+              <text x="740" y="178" class="svg-val" font-size="13" fill="#22d3ee" id="svg-reg-pc">0000</text>
+            </g>
+
+            <!-- 7. Timing & Control Signals Unit (Bottom-Left) -->
+            <g id="box-ctrl">
+              <rect id="rect-ctrl" class="hw-box" x="30" y="275" width="150" height="195" rx="6" />
+              <text x="42" y="295" class="svg-title">TIMING &amp; PINS</text>
+              <line x1="38" y1="303" x2="170" y2="303" stroke="#1e293b" />
+              <text x="42" y="323" class="svg-bits" id="svg-pin-phi">Φ1: 0   Φ2: 0</text>
+              <text x="42" y="343" class="svg-bits" id="svg-pin-sync">SYNC:  0</text>
+              <text x="42" y="361" class="svg-bits" id="svg-pin-dbin">DBIN:  0</text>
+              <text x="42" y="379" class="svg-bits" id="svg-pin-wr">!WR:   1 (inactive)</text>
+              <text x="42" y="397" class="svg-bits" id="svg-pin-wait">WAIT:  0</text>
+              <text x="42" y="415" class="svg-bits" id="svg-pin-hlda">HLDA:  0</text>
+              <text x="42" y="433" class="svg-bits" id="svg-pin-inte">INTE:  0</text>
+              <text x="42" y="453" class="svg-bits" id="svg-pin-rst">RESET: 0</text>
+            </g>
+
+            <!-- 8. Bidirectional 3-State Data Bus Buffer (Bottom-Center) -->
+            <g id="box-dbuf">
+              <rect id="rect-dbuf" class="hw-box" x="200" y="325" width="250" height="80" rx="6" />
+              <text x="212" y="345" class="svg-title">8-BIT 3-STATE DATA BUFFER (D7..D0)</text>
+              <text x="212" y="372" class="svg-val" id="svg-dbus-val">0x00</text>
+              <text x="355" y="371" class="svg-bits" id="svg-dbus-bits">[00000000]</text>
+              <text x="212" y="393" class="svg-bits" id="svg-dbus-drv">DRIVERS: CPU · MASK: 0xFF</text>
+            </g>
+
+            <!-- 9. 16-Bit 3-State Address Buffer (Bottom-Right) -->
+            <g id="box-abuf">
+              <rect id="rect-abuf" class="hw-box" x="640" y="325" width="250" height="80" rx="6" />
+              <text x="652" y="345" class="svg-title">16-BIT 3-STATE ADDRESS BUFFER (A15..A0)</text>
+              <text x="652" y="372" class="svg-val" id="svg-abus-val">0x0000</text>
+              <text x="652" y="393" class="svg-bits" id="svg-abus-drv">STATE: DRIVEN (0xFFFF)</text>
+            </g>
+
+            <!-- External Data & Address Bus Traces at bottom of diagram -->
+            <path id="svg-ext-dbus" class="bus-line" d="M 325 405 L 325 465 L 490 465" />
+            <path id="svg-ext-abus" class="bus-line" d="M 765 405 L 765 465 L 610 465" />
+
+            <!-- 10. Memory & External Peripherals Target Node -->
+            <g id="box-mem">
+              <rect id="rect-mem" class="hw-box" x="470" y="430" width="160" height="55" rx="6" />
+              <text x="550" y="450" text-anchor="middle" class="svg-title">64KB MEMORY &amp; 256 I/O</text>
+              <text x="550" y="472" text-anchor="middle" class="svg-bits" id="svg-mem-target">ROM [0x0000] = 0x3E</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 8080 Status Word Decode Bar (D0..D7 during T1 SYNC) -->
+        <div class="status-bits-bar">
+          <div class="sbit" id="sb-7">D7: MEMR</div>
+          <div class="sbit" id="sb-6">D6: INP</div>
+          <div class="sbit" id="sb-5">D5: M1</div>
+          <div class="sbit" id="sb-4">D4: OUT</div>
+          <div class="sbit" id="sb-3">D3: HLTA</div>
+          <div class="sbit" id="sb-2">D2: STACK</div>
+          <div class="sbit" id="sb-1">D1: !WO</div>
+          <div class="sbit" id="sb-0">D0: INTA</div>
+        </div>
+      </div>
+
+      <!-- Waveform Logic Analyzer Panel -->
+      <div class="panel waveform-box">
+        <div class="panel-header">
+          <span>64-Edge Digital Logic Analyzer (Φ1, Φ2, SYNC, DBIN, !WR, WAIT, HLDA, T-State, Addr/Data)</span>
+          <span id="wave-cursor-info">History Undo Frames: 0 / 1024</span>
+        </div>
+        <canvas id="waveform" width="920" height="230"></canvas>
+      </div>
+    </div>
+
+    <!-- Right Column: Hardware Pins, Bus Contention Lab, Memory Inspector & CP/M Console -->
+    <aside class="sidebar">
+      <!-- External Pin Controls & Bus Contention Lab -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>External Hardware Pins &amp; Tri-State Bus Lab</span>
+        </div>
+        <div class="pin-grid">
+          <div class="pin-toggle on" id="pin-ready" title="READY input (sampled on T2/TW Φ2↓). Pull low to insert TW wait states.">
+            <span>READY Pin</span>
+            <span class="pill" id="pill-ready">1 (HIGH)</span>
+          </div>
+          <div class="pin-toggle" id="pin-hold" title="HOLD input (DMA request). Floats Address &amp; Data buses to High-Z when HLDA=1.">
+            <span>HOLD (DMA)</span>
+            <span class="pill" id="pill-hold">0 (LOW)</span>
+          </div>
+          <div class="pin-toggle" id="pin-int" title="Maskable Interrupt Request (INT).">
+            <span>INT Request</span>
+            <span class="pill" id="pill-int">0 (LOW)</span>
+          </div>
+          <div class="pin-toggle" id="pin-reset" title="RESET input (must be held high ≥ 3 T-states / 12 edges to reset PC=0000).">
+            <span>RESET Pin</span>
+            <span class="pill" id="pill-reset">0 (LOW)</span>
+          </div>
+        </div>
+        <div class="inspector-body" style="border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="color:var(--muted)">External Device #1 Bus Driver:</span>
+            <select id="dev1-mode" style="padding:3px 6px; font-size:11px;">
+              <option value="auto">Auto (Drive on IN / INTA)</option>
+              <option value="z">High-Z (Released / 0x00 mask)</option>
+              <option value="force">Force Drive Data Bus Always</option>
+              <option value="conflict">Simulate Bus Conflict (2 Drivers!)</option>
+            </select>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="color:var(--muted)">Device #1 Byte (IN / Jammed Opcode):</span>
+            <select id="dev1-byte" style="padding:3px 6px; font-size:11px;">
+              <option value="0xFF">0xFF (RST 7 / Data 0xFF)</option>
+              <option value="0xCF">0xCF (RST 1)</option>
+              <option value="0x5A">0x5A (Port Input 0x5A)</option>
+              <option value="0x00">0x00 (NOP)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Current Edge Events -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>Committed Edge Events &amp; Bus Transitions</span>
+          <span id="event-count-badge">0 events</span>
+        </div>
+        <div class="inspector-body">
+          <div class="event-list" id="event-list">
+            <div style="color:var(--muted)">No bus events on this clock edge.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Memory Inspector (Shows Known vs Unknown 'XX' RAM cells) -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>Memory Inspector (XX = Uninitialized Power-On Bit)</span>
+        </div>
+        <div class="inspector-body">
+          <div class="mem-toolbar">
+            <span>Base Addr:</span>
+            <input type="text" id="mem-addr-input" value="0x0000" />
+            <button id="btn-mem-pc" style="padding:4px 7px; font-size:11px;">Follow PC</button>
+            <button id="btn-mem-ram" style="padding:4px 7px; font-size:11px;">0x2000 (RAM)</button>
+            <button id="btn-mem-sp" style="padding:4px 7px; font-size:11px;">Stack</button>
+          </div>
+          <div class="hex-grid" id="hex-grid"></div>
+        </div>
+      </div>
+
+      <!-- CP/M BDOS & Serial Console Output -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>CP/M BDOS &amp; I/O Port Console Output</span>
+          <button id="btn-clear-console" style="padding:2px 6px; font-size:10px;">Clear</button>
+        </div>
+        <div class="inspector-body">
+          <div class="console-out" id="console-out">Ready. Select a micro-experiment or a real CP/M diagnostic ROM above.</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
